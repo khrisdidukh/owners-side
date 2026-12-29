@@ -1,0 +1,15 @@
+BEISPIELANGEBOT, für den Test erfunden. Es gibt diese Firma nicht.
+
+Angebot Nr. EX-1   Fenster und Verglasung, Neubau Holzhaus
+Rahmen Aluminium, Verglasung dreifach, Uw 0,78
+
+1  Pfosten-Riegel-Konstruktion Giebel            1 Stk      21.900,00 EUR
+2  Hebeschiebetür 3,60 x 2,45 m                  1 Stk      12.450,00 EUR
+3  Fenster, vier Stück, mit Beschlag             4 Stk       6.180,00 EUR
+4  Haustür mit Beschlag                          1 Stk       3.950,00 EUR
+5  Lieferung frei Baustelle                      pauschal    1.350,00 EUR
+Montage nicht enthalten, bauseits.
+
+Summe netto                                                 45.830,00 EUR
+Umsatzsteuer 20 %                                            9.166,00 EUR
+Gesamtbetrag brutto                                         54.996,00 EUR

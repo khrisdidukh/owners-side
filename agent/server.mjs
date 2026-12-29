@@ -6,9 +6,11 @@ const TYPES = { html: 'text/html; charset=utf-8', mjs: 'text/javascript; charset
 // A short list of what may be served. Private projects and state are not on it.
 const OPEN = /^\/(web\/[\w/-]+\.(?:html|mjs|css|woff2|svg)|core\/[\w-]+\.mjs|data\/demo\/house\.mjs)$/;
 const HEAD = { 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+const house = process.env.HOUSE ?? 'demo';
 let running;
-// The public page shows the note, never the letters, the private offers or what was said about them.
-const open = ({ today, note, goal, firms, connectors, filed }) => ({ today, note: note.filter((n) => !['offer', 'trouble'].includes(n.kind)), goal, firms, connectors, filed });
+// The public page shows the note, never the letters or what was said about a real offer. Example offers may be seen.
+const shown = (n) => n.kind !== 'trouble' && (n.kind !== 'offer' || (house === 'demo' && /^example/i.test(n.name)));
+const open = ({ today, note, goal, firms, connectors, filed }) => ({ today, note: note.filter(shown), goal, firms, connectors, filed });
 // A morning done by the automation, or before the Sprite went to sleep, is still today's morning.
 const saved = async () => { try { const m = JSON.parse(await readFile(new URL('state/last.json', root), 'utf8')); return m.today === new Date().toISOString().slice(0, 10) ? m : undefined; } catch { return undefined; } };
 const run = () => (running ??= morning().finally(() => (running = undefined)));

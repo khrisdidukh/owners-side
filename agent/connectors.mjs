@@ -30,8 +30,6 @@ export async function cabinet(list) {
       }
       return got;
     },
-    /** Box AI reads the file where it lies. Its answer is checked against the text afterwards. */
-    async ask(file, prompt) { return (await post(`${url}/ai/ask`, { mode: 'single_item_qa', prompt, items: [{ type: 'file', id: file }] }, 120_000)).answer; },
     /** Writes a text file once. A file of that name that is there already belongs to the owner and stays as it is. */
     async file(where, name, body) {
       const id = { letters: out, notes }[where]; if ((await inside(id)).some((x) => x.name === name)) return false;

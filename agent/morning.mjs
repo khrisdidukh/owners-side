@@ -7,6 +7,7 @@ import { search } from '../core/next.mjs';
 import { letters } from '../core/letters.mjs';
 import { parse, PROMPT, totals, verify } from '../core/read-offer.mjs';
 import { ask, cabinet, connectors } from './connectors.mjs';
+import { place, sayPlace } from '../core/place.mjs';
 import { checkFirm } from './watch.mjs';
 
 const PLAIN = 'plain reading, totals only';
@@ -20,7 +21,7 @@ export async function loadHouse(which = process.env.HOUSE ?? 'demo') {
 
 export async function morning({ today = new Date().toISOString().slice(0, 10), online = true } = {}) {
   await mkdir(new URL('inbox/', state), { recursive: true });
-  const house = await loadHouse(), before = await json(new URL('last.json', state), {}), read = await json(new URL('read.json', state), {}), goal = await json(new URL('goal.json', state), {});
+  const house = await loadHouse(), before = await json(new URL('last.json', state), {}), read = await json(new URL('read.json', state), {}), goal = await json(new URL('goal.json', state), {}), sent = await json(new URL('filed.json', state), {});
   const local = await Promise.all((await readdir(new URL('inbox/', state))).filter((n) => /\.(txt|md|eml)$/i.test(n)).map(async (n) => ({ id: `file-${n}`, name: n, text: await readFile(new URL(`inbox/${encodeURIComponent(n)}`, state), 'utf8') })));
   const links = online ? await connectors() : [], trouble = [];
   const box = links.length ? await cabinet(links).catch((e) => void trouble.push(`Box: ${e.message}`)) : undefined;
@@ -30,11 +31,10 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   for (const o of found) {
     if (!o.text.trim()) { waiting.push(o.name); continue; }
     let answer, by;
-    if (box && o.file) { try { answer = parse(await box.ask(o.file, PROMPT)); by = 'Box AI'; } catch (e) { trouble.push(`Box AI: ${e.message}`); } }
-    if (!answer) { try { answer = parse(await ask(PROMPT, o.text.slice(0, 60_000), links)); by = 'Claude'; } catch (e) { trouble.push(`Claude: ${e.message}`); } }
+    { try { answer = parse(await ask(PROMPT, o.text.slice(0, 60_000), links)); by = 'Claude'; } catch (e) { trouble.push(`Claude: ${e.message}`); } }
     // No model, or a broken answer: still say what the offer itself calls a total.
     const lines = answer?.lines ?? totals(o.text);
-    read[o.id] = { name: o.name, on: today, by: answer ? by : PLAIN, ...verify(o.text, lines), basis: answer?.basis ?? 'unknown' };
+    read[o.id] = { name: o.name, on: today, by: answer ? by : PLAIN, ...verify(o.text, lines), basis: answer?.basis ?? 'unknown', at: place(house, o.text) };
   }
 
   const choice = bestChoice(house), r = compareToOneFirm(house, choice), seen = catches(house, today), questions = bestQuestion(house);
@@ -56,7 +56,9 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   const soon = seen.filter((c) => c.type === 'expiry' && r.mix.contracts.includes(c.firm)).sort((a, b) => a.data.date.localeCompare(b.data.date))[0];
   if (soon) note.push({ kind: 'date', text: `${soon.title}. ${soon.do}` });
   if (questions[0]) note.push({ kind: 'ask', text: `The letter worth most today goes to ${house.firms[questions[0].firm].name}: ${questions[0].items.length} open points, up to ${eur(questions[0].worth)} between a good and a bad answer.` });
-  for (const x of Object.values(read).filter((x) => x.on === today)) note.push({ kind: 'offer', text: `Read “${x.name}”: ${x.kept.length} lines kept (${x.by})${x.dropped.length ? `, ${x.dropped.length} thrown out because they are not in the text` : ''}. Look at them before they count.` });
+  // What came in during the last ten days stands first: that is the news.
+  const lately = new Date(Date.parse(today) - 10 * 864e5).toISOString().slice(0, 10);
+  note.splice(alarms.length ? 1 : 0, 0, ...Object.values(read).filter((x) => x.on > lately && x.at).sort((a, b) => b.on.localeCompare(a.on)).map((x) => ({ kind: 'offer', name: x.name, text: `New offer “${x.name}”. ${sayPlace(x.at, eur, range)}${x.dropped.length ? ` ${x.dropped.length} figures were thrown out because they are not in the text.` : ''}` })));
   if (waiting.length) note.push({ kind: 'offer', text: `No text could be found in ${waiting.join(', ')}. It may be a scan.` });
 
   for (const t of new Set(trouble)) note.push({ kind: 'trouble', text: `Did not work today: ${t}.` });
@@ -65,11 +67,13 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   let filed = 0;
   if (box) {
     try {
-      for (const l of drafts) filed += await box.file('letters', `${house.firms[l.firm].name}, ${today}.txt`, l.text);
+      // A letter is filed again only when it says something new.
+      for (const l of drafts) if (sent[l.firm] !== l.text && (await box.file('letters', `${house.firms[l.firm].name}, ${today}.txt`, l.text))) { sent[l.firm] = l.text; filed++; }
       filed += await box.file('notes', `${today}.txt`, `${text}\n\nNothing was sent, signed or paid.\n`);
     } catch (e) { note.push({ kind: 'trouble', text: `Could not file in Box: ${e.message}.` }); }
   }
   const result = { today, note, filed, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, verdict: hunt.verdict, lowest: hunt.low.sure.gross, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: links.map((c) => c.provider), letters: drafts, offers: Object.values(read) };
+  await writeFile(new URL('filed.json', state), JSON.stringify(sent, null, 1));
   await writeFile(new URL('read.json', state), JSON.stringify(read, null, 1));
   await writeFile(new URL('last.json', state), JSON.stringify({ ...result, titles: seen.map((c) => c.title) }, null, 1));
   return result;

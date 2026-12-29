@@ -43,14 +43,15 @@ It compares **ways to get a part**, not only firms:
 
 * No figure without a source. An offer's price carries the firm's words. A missing part is priced only from other offers for the same house, and says from which. What nobody mentions is a range from zero, not a guess.
 * The saving shown is our worst case against their best case.
-* A model may read a new offer, but every figure it returns has to stand inside a quote that stands in the offer. The rest is thrown out and shown as thrown out ([`core/read-offer.mjs`](core/read-offer.mjs)). All sums are plain code.
+* A new offer is read by plain code ([`core/place.mjs`](core/place.mjs)): which part it is for, the total in the firm's own words, whether it beats the best price so far, and **what it does not say**. Two made-up examples are in [`data/demo/offers`](data/demo/offers). When it cannot tell, it says so.
+* If the owner links a model, it may read the single lines too, but every figure it returns has to stand inside a quote that stands in the offer. The rest is thrown out and shown as thrown out ([`core/read-offer.mjs`](core/read-offer.mjs)). All sums are plain code.
 * It cannot send, sign or pay. There is no code for it.
 
 ## On the Sprite
 
 | | |
 |---|---|
-| Connector | **Box** is the owner's filing cabinet. Offers go into *New offers*, Box AI reads them where they lie, and the agent files letters to read and send and one note a morning. It never deletes, shares or overwrites. Found through `sprite.internal/v1/gateway/list`; no key ever reaches this process |
+| Connector | **Box** is the owner's filing cabinet. The owner drops an offer into *New offers*. Next morning the agent has read it, and *Letters to read and send* and *Morning notes* hold what it wrote. It never deletes, shares or overwrites; a letter is filed again only when it says something new. Found through `sprite.internal/v1/gateway/list`; no key ever reaches this process |
 | Service | `agent/server.mjs`, no dependencies |
 | Alarm clock | The Sprite's own automation wakes it at 5:10 UTC, runs the morning and lets it sleep again |
 | Firms | EU tax numbers are asked at the Commission's VIES service. The Austrian insolvency register is free to look at, but its automatic feed needs a paid licence, so that look stays with the owner and the page links to it |
@@ -63,6 +64,6 @@ sprite-env automation create morning --cron '10 5 * * *' --exec --after sleep_if
 
 ## Limits
 
-The house costs more in the owner's time: five contracts instead of one, and somebody has to coordinate them. Most offers are estimates. The service and the alarm clock run on a live Sprite. The Box calls are **so far tested only against a stand-in** ([`test/box.test.mjs`](test/box.test.mjs)). Firms' tax numbers are left out of the demo, so VIES is not asked there. Nothing here replaces a structural engineer or a lawyer.
+The house costs more in the owner's time: five contracts instead of one, and somebody has to coordinate them. Most offers are estimates. The plain reader knows German, English and Ukrainian building words and no others, and a table that was mangled in a PDF can defeat it. The service and the alarm clock run on a live Sprite. Box is connected and used there every morning. Firms' tax numbers are left out of the demo, so VIES is not asked there. Nothing here replaces a structural engineer or a lawyer.
 
 By Khrystyna Didukh, founder of Veridom. Built with Claude. MIT licence. Fonts: Bricolage Grotesque and Atkinson Hyperlegible (OFL).
