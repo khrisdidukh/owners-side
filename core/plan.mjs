@@ -28,8 +28,13 @@ export function rank(trade) {
 
 export const bestChoice = (house) => Object.fromEntries(house.trades.map((t) => [t.id, rank(t).best.way.id]));
 
+/** The same house with only the trades the owner wants counted. */
+export const scoped = (house, off = []) => (off.length ? { ...house, trades: house.trades.filter((t) => !off.includes(t.id)) } : house);
+
 export function planTotal(house, choice) {
-  const rows = house.trades.map((t) => { const way = t.ways.find((w) => w.id === choice[t.id]); if (!way) throw new Error(`No way ${choice[t.id]} for ${t.id}`); return { trade: t, way, ...cost(way) }; });
+  // Some ways bring another trade with them: a ready house comes with its windows.
+  const brings = new Set(house.trades.flatMap((t) => t.ways.find((w) => w.id === choice[t.id])?.replaces ?? []));
+  const rows = house.trades.map((t) => { if (brings.has(t.id)) return { trade: t, way: { id: 'in', title: 'Comes with the ready house', parts: [] }, paper: [0, 0], missing: [0, 0], total: [0, 0] }; const way = t.ways.find((w) => w.id === choice[t.id]); if (!way) throw new Error(`No way ${choice[t.id]} for ${t.id}`); return { trade: t, way, ...cost(way) }; });
   const net = rows.reduce((s, r) => add(s, r.total), [0, 0]);
   const k = 1 + house.vat / 100;
   const contracts = new Set(rows.flatMap((r) => r.way.parts.filter((x) => x.kind === 'offer').map((x) => x.firm ?? r.way.firm)));

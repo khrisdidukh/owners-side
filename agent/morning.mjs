@@ -39,7 +39,8 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   const hunt = search(house, goal, choice);
   if (goal.satisfied) note.push({ kind: 'money', text: `You said ${range(hunt.now)} is enough. I stopped looking for a lower price and only watch the firms and the dates.` });
   else {
-    note.push({ kind: 'money', text: `The plan stands at ${range(hunt.now)} with tax. Your target is ${eur(hunt.target)}. ${hunt.reached ? 'It is reached even in the worst case. I keep looking until you say it is enough.' : `Up to ${eur(hunt.gap)} to go, so I am not done.`}` });
+    note.push({ kind: 'money', text: `The plan stands at ${range(hunt.now)} with tax. Your target is ${eur(hunt.target)}. ${{ reached: 'It is reached even in the worst case. I keep looking until you say it is enough.', sure: 'It can be done.', possible: 'It is possible, not certain.', out: 'It cannot be done with the offers we have.' }[hunt.verdict]}` });
+    if (hunt.verdict !== 'reached') note.push({ kind: 'floor', text: `The lowest price I can find in everything we have is ${range(hunt.low.sure.gross)}.` });
     if (hunt.next) note.push({ kind: 'next', text: `Next: ${hunt.next.title[0].toLowerCase()}${hunt.next.title.slice(1)}. ${hunt.next.save ? `Worth ${range(hunt.next.save.map((n) => n * (1 + house.vat / 100)))} with tax.` : 'Nobody has put a figure on it yet.'}` });
     if (hunt.thin[0]) note.push({ kind: 'tender', text: `${hunt.thin[0].trade.name}: only ${hunt.thin[0].firms === 1 ? 'one firm has' : `${hunt.thin[0].firms} firms have`} bid. The list for a tender is ready to post.` });
   }
@@ -49,7 +50,7 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   for (const x of Object.values(read).filter((x) => x.on === today)) note.push({ kind: 'offer', text: `Read “${x.name}”: ${x.kept.length} lines kept${x.dropped.length ? `, ${x.dropped.length} thrown out because they are not in the text` : ''}. Look at them before they count.` });
   if (waiting.length) note.push({ kind: 'offer', text: `Waiting to be read: ${waiting.join(', ')}. No model is connected.` });
 
-  const result = { today, note, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: online ? (await connectors()).map((c) => c.gateway_base_url.split('/gateway/')[1]?.split('/')[0]) : [], letters: letters(house, seen, questions), offers: Object.values(read) };
+  const result = { today, note, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, verdict: hunt.verdict, lowest: hunt.low.sure.gross, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: online ? (await connectors()).map((c) => c.gateway_base_url.split('/gateway/')[1]?.split('/')[0]) : [], letters: letters(house, seen, questions), offers: Object.values(read) };
   await writeFile(new URL('read.json', state), JSON.stringify(read, null, 1));
   await writeFile(new URL('last.json', state), JSON.stringify({ ...result, titles: seen.map((c) => c.title) }, null, 1));
   return result;

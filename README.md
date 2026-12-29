@@ -4,18 +4,28 @@
 
 On a large site the owner has a representative who bargains, checks and inspects. A private person has a folder of PDFs that cannot be compared. This agent takes that job. It lives on a Fly.io Sprite, wakes every morning and leaves one short note.
 
-It was built on thirteen real offers for one real timber house in Lower Austria, December 2026. Names, contacts and the address are removed; prices and wording are the firms' own.
+It was built on fourteen real offers for one real timber house in Lower Austria, December 2026. Names, contacts and the address are removed; prices and wording are the firms' own.
 
 | | with tax |
 |---|---:|
 | Everything from one firm | €616,896 |
 | The same scope, bought better | €523,327 to €535,911 |
 
-## It does not stop at "cheaper"
+## Any target, and an honest answer
 
-Cheaper than one firm is not the goal. The owner sets a figure, and every morning the agent works out how far the plan still is, puts the next move on top and prepares it: buy a part elsewhere, ask a firm about its dear lines, change the house, or put a trade with too few bids out to tender with one identical list for everyone and one last round. Moves are worth a range, worked out from prices in the offers, and count only after the owner says yes. Even when the target is met in the worst case it keeps looking. Only the owner can say *enough* ([`core/next.mjs`](core/next.mjs), [`core/tender.mjs`](core/tender.mjs)).
+The owner types what the house may cost. Everything around it can be changed too: what must not be given up (own drawings, length, glass front, insulation, firms from this country only, no work of one's own), which parts count, and how much may be paid in advance. The search goes through every way of buying every part together with every further move, and answers in one of three ways:
 
-For the demo house: every move that leaves the house as it is brings the plan to €492,841 to €518,633. With all changes of the house as well, €456,411 to €497,409. The example target of €450,000 is not reached, and the page says so.
+* **It can be done**, even if every open question goes badly.
+* **It is possible, not certain.** Only if the open questions are answered well.
+* **It cannot be done.** Type €10,000 and it says so, and still shows the lowest price it found, line by line, and what that price takes.
+
+| Demo house, with tax | |
+|---|---:|
+| Everything from one firm | €616,896 |
+| Lowest found if the owner keeps the drawings, the length and the glass front | €409,648 to €512,743 |
+| Lowest found with everything open, including a ready house of another plan | €296,742 to €344,346 |
+
+It keeps looking after that: each morning the next move goes on top, a trade with too few bids gets a tender list, identical for everyone and followed by one last round. Even when the target is met it goes on. Only the owner can say *enough* ([`core/next.mjs`](core/next.mjs), [`core/tender.mjs`](core/tender.mjs)).
 
 ## What it finds that a comparison table does not
 

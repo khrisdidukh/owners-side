@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { house } from '../data/demo/house.mjs';
 import { bestChoice, bestQuestion, catches, compareToOneFirm, cost, planTotal, rank } from '../core/plan.mjs';
-import { bids, moves, search } from '../core/next.mjs';
+import { bids, floor, moves, search } from '../core/next.mjs';
 import { lastRound, tender } from '../core/tender.mjs';
 import { letters } from '../core/letters.mjs';
 import { num, numbersIn, verify } from '../core/read-offer.mjs';
@@ -27,7 +27,7 @@ test('the sums', () => {
 });
 test('a blocked, open or colder way is never our pick', () => {
   const c = bestChoice(house);
-  assert.deepEqual(c, { ground: 'g-b2h', shell: 's-carpw', glass: 'w-at', services: 'h-coop', electric: 'e-coop' });
+  assert.deepEqual(c, { ground: 'g-b2h', shell: 's-carpw', glass: 'w-at', services: 'h-coop', electric: 'e-coop', solar: 'p-coop' });
   assert.notEqual(rank(house.trades[1]).cheapestOnPaper.way.id, c.shell);
 });
 test('the saving is worst case against best case', () => {
@@ -70,12 +70,33 @@ test('the moves are worth what the offers say', () => {
   near(m['w-mix'].save[0], 63348.60 - 31464.20 - 8986.22 - 2100 - 6400); near(m['w-mix'].save[1], 63348.60 - 31464.20 - 8986.22 - 3200);
 });
 test('only the owner can end the search', () => {
-  const s = search(house); assert.ok(!s.reached && s.gap > 0 && s.keepGoing && s.next.id === 'w-mix'); assert.deepEqual(s.start, s.now);
-  const all = search(house, { yes: moves(house).map((x) => x.id) }); assert.equal(all.left.length, 0); assert.ok(all.keepGoing && all.thin.length > 0); near(all.now[0], s.possible[0]);
-  const easy = search(house, { target: 600_000 }); assert.ok(easy.reached && easy.keepGoing); assert.equal(search(house, { satisfied: true }).keepGoing, false);
-  const no = search(house, { no: ['gable'] }); near(no.possible[0] - s.possible[0], 14568.10 * 1.2); assert.equal(bids(house)[0].firms, 1);
+  const s = search(house); assert.ok(!s.reached && s.gap > 0 && s.keepGoing); assert.deepEqual(s.start, s.now);
+  const easy = search(house, { target: 600_000 }); assert.ok(easy.reached && easy.keepGoing); assert.equal(search(house, { satisfied: true }).keepGoing, false); assert.equal(bids(house)[0].firms, 1);
+  const w = search(house, { yes: ['w-mix', 'inner'] }); near(w.now[1], s.now[1] - 14398.18 * 1.2); near(w.now[0], s.now[0] - (19698.18 + 3824.05) * 1.2);
+});
+test('an impossible figure still gets the lowest price there is', () => {
+  const a = search(house, { target: 10_000 }), b = search(house, { target: 0 }), c = search(house, { target: 300_000 });
+  assert.equal(a.verdict, 'out'); assert.equal(b.verdict, 'out'); assert.equal(c.verdict, 'possible'); assert.deepEqual(a.low.sure.gross, c.low.sure.gross); near(a.short, a.low.hope.gross[0] - 10_000);
+  // by hand: slab with helpers, ready house with its windows, services, electrics, solar, less four moves
+  const low = 93760.30 + (71400 + 25300 + 1400 + 3240) + 44140.53 + 29741.29 + 8500 - 14062.10 - 8161.69 - 3493.18 - 4480; near(a.low.sure.gross[0], low * 1.2);
+});
+test('no plan breaks what the owner will not give up, and every rule can only make it dearer', () => {
+  const free = floor(house).sure.gross[1];
+  for (const g of Object.keys(house.conditions)) { const f = floor(house, { keep: [g] }); assert.ok(!f.sure.gives.includes(g) && !f.hope.gives.includes(g), g); assert.ok(f.sure.gross[1] >= free - 0.01, g); }
+  const all = floor(house, { keep: Object.keys(house.conditions) }); assert.deepEqual(all.sure.gives, []);
+  for (const p of Object.values(floor(house, { advance: 40 }))) for (const t of house.trades) assert.ok((house.firms[t.ways.find((w) => w.id === p.choice[t.id]).firm].prepay ?? 0) <= 40);
+  for (const [t, id] of Object.entries(floor(house).hope.choice)) assert.ok(!house.trades.find((x) => x.id === t).ways.find((w) => w.id === id).blocked);
+  assert.ok(!floor(house, { no: ['s-cat'] }).sure.choice.shell.includes('cat'));
+});
+test('parts can be left out', () => {
+  const s = search(house, { off: ['solar'] }), f = search(house); near(f.now[0] - s.now[0], 10_200); near(f.low.sure.gross[1] - s.low.sure.gross[1], 10_200);
+  for (const t of house.trades) assert.ok(search(house, { off: house.trades.filter((x) => x !== t).map((x) => x.id) }).low.sure.gross[1] > 0, t.id);
+});
+test('the later moves are worth what the offers say', () => {
+  const m = Object.fromEntries(house.moves.map((x) => [x.id, x])); near(m.pergola.save[0], 4181.38 - 10 * 68.82); near(m.pump.save[1], 16374.30 - 9773 / 1.19);
+  const mat = 30652.64 + 4804.62 + 5276.16 + 1731.54 + 7471.93, site = 1339.44 + 334.86 + 334.86 + 167.43 + 669.72, hours = 364 + 90.5 + 122 + 30.5 + 162; assert.equal(hours, 769); near(m.crew.save[1], 93760.30 - mat - site - hours * 35);
 });
 test('a tender names nobody and bluffs nobody', () => {
-  for (const id of Object.keys(house.tenders)) assert.doesNotMatch(tender(house, id), /€|450|Didukh|@/);
+  for (const id of Object.keys(house.tenders)) assert.doesNotMatch(tender(house, id), /€|300 ?000|Didukh|@/);
   assert.equal(lastRound(1), undefined); assert.match(lastRound(3), /3 Angebote/);
 });
