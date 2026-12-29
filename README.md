@@ -55,7 +55,7 @@ It compares **ways to get a part**, not only firms:
 
 ```bash
 npm test && npm start       # http://localhost:3000, no install, no key
-sprite-env services create web --cmd node --args agent/server.mjs --dir /home/sprite/app --http-port 3000
+sprite-env services create web --cmd node --args agent/server.mjs --env PORT=8080 --dir /home/sprite/app --http-port 8080
 sprite-env automation create morning --cron '10 5 * * *' --exec --after sleep_if_woken -- /bin/bash -lc 'cd ~/app && node agent/morning.mjs'
 ```
 
