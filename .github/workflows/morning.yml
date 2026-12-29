@@ -1,0 +1,11 @@
+# The alarm clock. A Sprite sleeps when nobody calls it, so this call wakes it once a day.
+name: morning
+on: { schedule: [{ cron: '10 5 * * *' }], workflow_dispatch: {} }
+permissions: {}
+jobs:
+  wake:
+    if: vars.SPRITE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 180 -X POST -H "Authorization: Bearer $TOKEN" "$URL/run"
+        env: { TOKEN: '${{ secrets.RUN_TOKEN }}', URL: '${{ vars.SPRITE_URL }}' }

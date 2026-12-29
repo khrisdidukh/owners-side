@@ -1,0 +1,4 @@
+{ "name": "owners-side", "version": "0.1.0", "private": true, "type": "module", "license": "MIT",
+  "description": "An agent on the side of the person who pays for the house: finds better ways to buy each part, checks the firms, says what to inspect before it is covered.",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node agent/server.mjs", "morning": "node agent/morning.mjs", "test": "node --test test/*.test.mjs" } }

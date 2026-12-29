@@ -1,0 +1,50 @@
+// Runs once a day on the Sprite. Reads new offers, recomputes everything, checks the firms, writes one short note
+// and prepares letters. It cannot send, sign or pay: there is no code here that could.
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { bestChoice, bestQuestion, catches, compareToOneFirm, eur, range } from '../core/plan.mjs';
+import { letters } from '../core/letters.mjs';
+import { PROMPT, verify } from '../core/read-offer.mjs';
+import { ask, boxOffers, connectors } from './connectors.mjs';
+import { checkFirm } from './watch.mjs';
+
+const root = new URL('..', import.meta.url), state = new URL('state/', root);
+const json = async (u, d) => { try { return JSON.parse(await readFile(u, 'utf8')); } catch { return d; } };
+
+export async function loadHouse(which = process.env.HOUSE ?? 'demo') {
+  if (!/^[a-z0-9-]+$/.test(which)) throw new Error('Bad project name');
+  return (await import(new URL(`data/${which}/house.mjs`, root))).house;
+}
+
+export async function morning({ today = new Date().toISOString().slice(0, 10), online = true } = {}) {
+  await mkdir(new URL('inbox/', state), { recursive: true });
+  const house = await loadHouse(), before = await json(new URL('last.json', state), {}), read = await json(new URL('read.json', state), {});
+  const local = await Promise.all((await readdir(new URL('inbox/', state))).filter((n) => /\.(txt|md|eml)$/i.test(n)).map(async (n) => ({ id: `file-${n}`, name: n, text: await readFile(new URL(`inbox/${encodeURIComponent(n)}`, state), 'utf8') })));
+  const found = [...local, ...(online ? await boxOffers().catch(() => []) : [])].filter((o) => !read[o.id]);
+  for (const o of found) {
+    let answer; try { answer = online ? await ask(PROMPT, o.text.slice(0, 60_000)) : undefined; } catch (e) { answer = undefined; }
+    if (answer) read[o.id] = { name: o.name, on: today, ...verify(o.text, answer.lines), basis: answer.basis ?? 'unknown' };
+  }
+  const waiting = found.filter((o) => !read[o.id]).map((o) => o.name);
+
+  const choice = bestChoice(house), r = compareToOneFirm(house, choice), seen = catches(house, today), questions = bestQuestion(house);
+  const firms = {};
+  for (const id of r.mix.contracts) firms[id] = online ? await checkFirm(house.firms[id]) : [];
+  const alarms = Object.entries(firms).flatMap(([id, cs]) => cs.filter((c) => c.state === 'warn').map((c) => `${house.firms[id].name}: ${c.say}`));
+  const old = new Set(before.titles ?? []), fresh = seen.filter((c) => !old.has(c.title));
+
+  const note = [];
+  if (alarms.length) note.push({ kind: 'stop', text: alarms.join(' ') });
+  note.push({ kind: 'money', text: `Bought in parts, the house costs ${range(r.mix.gross)} with tax. From one firm it is ${range(r.one.gross)}. You keep ${range(r.saves)}.` });
+  const soon = seen.filter((c) => c.type === 'expiry' && r.mix.contracts.includes(c.firm)).sort((a, b) => a.data.date.localeCompare(b.data.date))[0];
+  if (soon) note.push({ kind: 'date', text: `${soon.title}. ${soon.do}` });
+  if (questions[0]) note.push({ kind: 'ask', text: `The letter worth most today goes to ${house.firms[questions[0].firm].name}: ${questions[0].items.length} open points, up to ${eur(questions[0].worth)} between a good and a bad answer.` });
+  for (const x of Object.values(read).filter((x) => x.on === today)) note.push({ kind: 'offer', text: `Read “${x.name}”: ${x.kept.length} lines kept${x.dropped.length ? `, ${x.dropped.length} thrown out because they are not in the text` : ''}. Look at them before they count.` });
+  if (waiting.length) note.push({ kind: 'offer', text: `Waiting to be read: ${waiting.join(', ')}. No model is connected.` });
+
+  const result = { today, note, fresh: fresh.map((c) => c.title), firms, connectors: online ? (await connectors()).map((c) => c.gateway_base_url.split('/gateway/')[1]?.split('/')[0]) : [], letters: letters(house, seen, questions), offers: Object.values(read) };
+  await writeFile(new URL('read.json', state), JSON.stringify(read, null, 1));
+  await writeFile(new URL('last.json', state), JSON.stringify({ ...result, titles: seen.map((c) => c.title) }, null, 1));
+  return result;
+}
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) { const r = await morning({ online: !process.argv.includes('--offline') }); console.log(r.note.map((n) => `• ${n.text}`).join('\n')); }
