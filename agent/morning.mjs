@@ -3,6 +3,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { bestChoice, bestQuestion, catches, compareToOneFirm, eur, range } from '../core/plan.mjs';
+import { search } from '../core/next.mjs';
 import { letters } from '../core/letters.mjs';
 import { PROMPT, verify } from '../core/read-offer.mjs';
 import { ask, boxOffers, connectors } from './connectors.mjs';
@@ -18,7 +19,7 @@ export async function loadHouse(which = process.env.HOUSE ?? 'demo') {
 
 export async function morning({ today = new Date().toISOString().slice(0, 10), online = true } = {}) {
   await mkdir(new URL('inbox/', state), { recursive: true });
-  const house = await loadHouse(), before = await json(new URL('last.json', state), {}), read = await json(new URL('read.json', state), {});
+  const house = await loadHouse(), before = await json(new URL('last.json', state), {}), read = await json(new URL('read.json', state), {}), goal = await json(new URL('goal.json', state), {});
   const local = await Promise.all((await readdir(new URL('inbox/', state))).filter((n) => /\.(txt|md|eml)$/i.test(n)).map(async (n) => ({ id: `file-${n}`, name: n, text: await readFile(new URL(`inbox/${encodeURIComponent(n)}`, state), 'utf8') })));
   const found = [...local, ...(online ? await boxOffers().catch(() => []) : [])].filter((o) => !read[o.id]);
   for (const o of found) {
@@ -35,14 +36,20 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
 
   const note = [];
   if (alarms.length) note.push({ kind: 'stop', text: alarms.join(' ') });
-  note.push({ kind: 'money', text: `Bought in parts, the house costs ${range(r.mix.gross)} with tax. From one firm it is ${range(r.one.gross)}. You keep ${range(r.saves)}.` });
+  const hunt = search(house, goal, choice);
+  if (goal.satisfied) note.push({ kind: 'money', text: `You said ${range(hunt.now)} is enough. I stopped looking for a lower price and only watch the firms and the dates.` });
+  else {
+    note.push({ kind: 'money', text: `The plan stands at ${range(hunt.now)} with tax. Your target is ${eur(hunt.target)}. ${hunt.reached ? 'It is reached even in the worst case. I keep looking until you say it is enough.' : `Up to ${eur(hunt.gap)} to go, so I am not done.`}` });
+    if (hunt.next) note.push({ kind: 'next', text: `Next: ${hunt.next.title[0].toLowerCase()}${hunt.next.title.slice(1)}. ${hunt.next.save ? `Worth ${range(hunt.next.save.map((n) => n * (1 + house.vat / 100)))} with tax.` : 'Nobody has put a figure on it yet.'}` });
+    if (hunt.thin[0]) note.push({ kind: 'tender', text: `${hunt.thin[0].trade.name}: only ${hunt.thin[0].firms === 1 ? 'one firm has' : `${hunt.thin[0].firms} firms have`} bid. The list for a tender is ready to post.` });
+  }
   const soon = seen.filter((c) => c.type === 'expiry' && r.mix.contracts.includes(c.firm)).sort((a, b) => a.data.date.localeCompare(b.data.date))[0];
   if (soon) note.push({ kind: 'date', text: `${soon.title}. ${soon.do}` });
   if (questions[0]) note.push({ kind: 'ask', text: `The letter worth most today goes to ${house.firms[questions[0].firm].name}: ${questions[0].items.length} open points, up to ${eur(questions[0].worth)} between a good and a bad answer.` });
   for (const x of Object.values(read).filter((x) => x.on === today)) note.push({ kind: 'offer', text: `Read “${x.name}”: ${x.kept.length} lines kept${x.dropped.length ? `, ${x.dropped.length} thrown out because they are not in the text` : ''}. Look at them before they count.` });
   if (waiting.length) note.push({ kind: 'offer', text: `Waiting to be read: ${waiting.join(', ')}. No model is connected.` });
 
-  const result = { today, note, fresh: fresh.map((c) => c.title), firms, connectors: online ? (await connectors()).map((c) => c.gateway_base_url.split('/gateway/')[1]?.split('/')[0]) : [], letters: letters(house, seen, questions), offers: Object.values(read) };
+  const result = { today, note, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: online ? (await connectors()).map((c) => c.gateway_base_url.split('/gateway/')[1]?.split('/')[0]) : [], letters: letters(house, seen, questions), offers: Object.values(read) };
   await writeFile(new URL('read.json', state), JSON.stringify(read, null, 1));
   await writeFile(new URL('last.json', state), JSON.stringify({ ...result, titles: seen.map((c) => c.title) }, null, 1));
   return result;

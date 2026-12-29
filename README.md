@@ -11,6 +11,12 @@ It was built on thirteen real offers for one real timber house in Lower Austria,
 | Everything from one firm | €616,896 |
 | The same scope, bought better | €523,327 to €535,911 |
 
+## It does not stop at "cheaper"
+
+Cheaper than one firm is not the goal. The owner sets a figure, and every morning the agent works out how far the plan still is, puts the next move on top and prepares it: buy a part elsewhere, ask a firm about its dear lines, change the house, or put a trade with too few bids out to tender with one identical list for everyone and one last round. Moves are worth a range, worked out from prices in the offers, and count only after the owner says yes. Even when the target is met in the worst case it keeps looking. Only the owner can say *enough* ([`core/next.mjs`](core/next.mjs), [`core/tender.mjs`](core/tender.mjs)).
+
+For the demo house: every move that leaves the house as it is brings the plan to €492,841 to €518,633. With all changes of the house as well, €456,411 to €497,409. The example target of €450,000 is not reached, and the page says so.
+
 ## What it finds that a comparison table does not
 
 It compares **ways to get a part**, not only firms:

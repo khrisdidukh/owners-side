@@ -10,6 +10,7 @@ const CRANE = 5906.25, SCAFFOLD = [2852.72, 4990], STEEL = 6790.90, STAIR = [324
 const ASSEMBLY = 35150, FITTING = [13865.13, 34175.62];
 export const house = {
   id: 'demo', title: 'Timber house with garage, 8 × 19 m, Lower Austria', country: 'AT', vat: 20, today: '2026-12-29',
+  target: 450_000, // an example, with tax. The owner sets it; nobody else may see it.
   spec: { uw: 0.70, floor: 'polished screed', start: '2027-06' },
   firms: {
     coop: { name: 'Cooperative', country: 'AT', lang: 'de', valid: '2027-01-12', prepay: 33.3, fixed: false },
@@ -23,7 +24,7 @@ export const house = {
     kit4: { name: 'Kit maker 4', country: 'UA', lang: 'uk', vatUnknown: true, valid: '2026-12-24' },
     straw: { name: 'Straw panel maker', country: 'UA', lang: 'uk' },
     glazier: { name: 'Glazier', country: 'AT', lang: 'de', valid: '2027-01-20' },
-    windowUa: { name: 'Window maker', country: 'UA', lang: 'uk' },
+    windowUa: { name: 'Window maker', country: 'UA', lang: 'uk', valid: '2027-01-05' },
     plumber: { name: 'Plumber', country: 'AT', lang: 'de' },
   },
   trades: [
@@ -127,11 +128,15 @@ export const house = {
       id: 'glass', name: 'Windows and glass gable', scope: 'Seven elements in aluminium, fitted. Uw 0.70 specified',
       ways: [
         { id: 'w-at', firm: 'glazier', title: 'Glazier, fitted', offSpec: 'Uw 1.0 to 1.1 offered, 0.70 specified.', parts: [p('All seven elements, fitted', 63348.60, 'Summe netto EUR 63.348,60')] },
-        { id: 'w-mix', firm: 'glazier', with: ['windowUa'], title: 'Four small ones from Ukraine, the large ones here', move: 'split', offSpec: 'Uw 1.4 to 1.8 on the four small ones, 0.70 specified. Colder than the local ones.', parts: [
-          p('The three large elements, fitted', 51947.90, 'Hebe Schiebe 20.483,70 · Pfosten Riegel 26.034,30 · Rundfenster 5.429,90'),
-          p('Four small elements', 4558.92, 'Nettowert 804.21 · 1199.23 · 1070.04 · 1485.44', { firm: 'windowUa' }),
-          { what: 'Delivery', net: [0, 2100], kind: 'silent', from: 'the maker’s price for a full lorry' },
-        ], open: ['Fitting the four small ones: nobody has priced it'] },
+        { id: 'w-mix', firm: 'glazier', with: ['windowUa'], title: 'Sliding door, windows and front door from Ukraine, gable and round window here', move: 'split', needsYes: true, offSpec: 'U 1.4 to 1.9 on the five elements, 1.0 to 1.1 on the local windows, 0.70 specified. Colder.',
+          idea: 'The same sliding door size, 3.60 × 2.45 m with two leaves, costs €20,483.70 fitted here and €4,586.20 at the maker.',
+          you: 'Whoever writes the energy certificate must accept the colder values first, and one firm must take the joint between door and gable.',
+          parts: [
+            p('Glass gable and round window, fitted', 31464.20, 'Pfosten Riegel 26.034,30 · Rundfenster 5.429,90'),
+            p('Five elements, at the factory', 8986.22, 'Nettowert 8 986,22', { firm: 'windowUa' }),
+            { what: 'Delivery', net: [0, 2100], kind: 'silent', from: 'the maker’s price for a full lorry' },
+            { what: 'Fitting five elements', net: [3200, 6400], kind: 'allow', from: 'our own allowance: 20 to 40 crew hours at the carpenter’s €160 for two people. Nobody has quoted it' },
+          ] },
       ],
     },
     {
@@ -159,4 +164,23 @@ export const house = {
     { firm: 'glazier', type: 'early-payment', percent: 2, days: 14, base: 63348.60, quote: 'Skonto bei Zahlung innerhalb von 14 Tagen (Skonto 2 %' },
     { firm: 'coop', type: 'instalments', quote: '1/3 vor Arbeitsbeginn, 1/3 während Arbeitseinsatz und Restzahlung nach Fertigstellung' },
   ],
+  // Ways to go lower that are not whole offers. Worth is net, [if it goes badly, if it goes well], and always
+  // worked out from prices in the offers above. Nothing here counts before the owner says yes.
+  moves: [
+    { id: 'inner', group: 'ask', firm: 'carpenter', title: 'Ask the carpenter about his inner walls', save: [0, 3824.05], why: 'He charges €172.52 and €190.54 a square metre. The cooperative’s prices for a like build-up add up to €131.75 and €151.82. His boards are better, so not all of it is real.', from: '95 m² in the carpenter’s offer against the cooperative’s lines', do: 'Ask for a second price with ordinary plasterboard.' },
+    { id: 'gutters', group: 'ask', firm: 'roofer', title: 'Ask the roofer about gutters and edges', save: [0, 1882.47], why: 'He is cheaper on the big areas and dearer on the small pieces: a metre of the same box gutter is €75.33 against €45.26.', from: 'five like lines in both metal offers', do: 'Name the five lines, not the other firm’s price.' },
+    { id: 'hands', group: 'ask', firm: 'carpenter', title: 'Let the carpenter take your own work off the bill', save: null, why: 'He offered it himself, without a figure.', quote: 'Falls Eigenleistungen möglich sind, können diese auch sehr gerne preislich berücksichtigt werden.', do: 'Ask for the price without the inner boards, and without the inner walls.' },
+    { id: 'round', group: 'change', title: 'A square window instead of the round one', save: [3406.60, 3406.60], why: 'The round one costs €5,429.90, the bathroom window €2,023.30.', from: 'the glazier', do: 'Decide before the plans are handed in.' },
+    { id: 'gable', group: 'change', title: 'Close the glass gable, keep the sliding door and add two glass doors', save: [7777.20, 14568.10], why: '36 m² of glass wall against 36 m² of timber wall with metal and two glass doors. The higher figure holds only if the steel frame can go too.', from: 'glazier, carpenter and roofer', do: 'It changes the house more than anything else here. Ask the structural engineer about the frame.' },
+    { id: 'metre', group: 'change', title: 'Build one metre shorter', save: [6503.12, 7903.12], why: 'Eight square metres less floor, and seven of wall and eleven of roof less.', from: 'square-metre prices of the carpenter, roofer and cooperative', do: 'Only while the plans are still a draft.' },
+    { id: 'sockets', group: 'change', title: '100 sockets, switches and lights instead of 140', save: [0, 4480], why: 'The offer comes to €112 for each of 140 points, wiring included. Leaving out 40 will not save the full average.', from: 'the cooperative', do: 'Walk through the plan room by room and cross out.' },
+  ],
+  waiting: ['timber shell from a second local carpenter', 'metal and windows from the carpenter', 'metal from two more roofers', 'windows from a second fitter', 'a kit from a firm in Slovakia with its own employed crew', 'a kit from a maker in Ukraine', 'insulated panels from China'],
+  // Lists a firm can price without seeing anybody else’s offer. No name, no address, no price.
+  tenders: {
+    electric: { de: 'Elektroinstallation, ohne Photovoltaik', items: [['Baustromanschluss samt Miete, Montage und Demontage', 1, 'Pausch.'], ['Zählerverteiler, 3 Zählerplätze, 5 Reihen, fertig bestückt', 1, 'Stk'], ['Auslässe (Schalter, Steckdosen, Licht), fertig verkabelt', 140, 'Stk'], ['Anschluss E-Herd', 1, 'Stk'], ['Leerrohr für E-Ladestation und Photovoltaik', 1, 'Pausch.'], ['Fundamenterder und Potentialausgleich', 1, 'Pausch.'], ['Anschluss Wärmepumpe samt Fühlern', 1, 'Pausch.'], ['Rauchwarnmelder', 6, 'Stk'], ['Netzwerkschrank samt Patchfeld und 6 Doppeldosen', 1, 'Pausch.'], ['Prüfprotokoll und Anlagenbuch', 1, 'Pausch.']] },
+    solar: { de: 'Photovoltaik', items: [['Anlage mit ca. 6,4 kWp auf Stehfalzdach, betriebsfertig', 1, 'Pausch.'], ['Netzzugang und Anmeldung', 1, 'Pausch.']] },
+    gable: { de: 'Giebelverglasung und Hebe-Schiebe-Tür, Aluminium, 3-fach-Glas', items: [['Pfosten-Riegel-Fassade Südgiebel, 45° Dachneigung', 36, 'm²'], ['Hebe-Schiebe-Tür 3,60 × 2,45 m, zwei Flügel', 1, 'Stk'], ['Lieferung, Montage und dichter Anschluss an Holzriegelwand', 1, 'Pausch.']] },
+    services: { de: 'Heizung, Sanitär und Lüftung', items: [['Luftwärmepumpe mit Warmwasserspeicher ca. 300 l', 1, 'Stk'], ['Fußbodenheizung samt Verteilern', 162, 'm²'], ['Sanitär-Rohinstallation: Wanne, Dusche, Waschtisch, WC, Waschmaschine, Küche', 1, 'Pausch.'], ['Wohnraumlüftung mit Wärmerückgewinnung, 11 Auslässe', 1, 'Pausch.'], ['Inbetriebnahme und Einschulung', 1, 'Pausch.']] },
+  },
 };

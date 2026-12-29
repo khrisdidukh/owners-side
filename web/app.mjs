@@ -1,5 +1,7 @@
 import { bestChoice, bestQuestion, catches, compareToOneFirm, cost, eur, planTotal, range, rank } from '../core/plan.mjs';
 import { letters } from '../core/letters.mjs';
+import { search } from '../core/next.mjs';
+import { tender } from '../core/tender.mjs';
 import { holdPoints } from '../core/quality.mjs';
 import { house } from '../data/demo/house.mjs';
 
@@ -10,7 +12,7 @@ const found = catches(house), questions = bestQuestion(house), mail = letters(ho
 const firm = (id) => house.firms[id];
 
 function openWhy(way, title = way.title) {
-  const c = cost(way), rows = way.parts.map((p) => el('tr', {}, el('td', {}, ...[p.what, p.firm ? ` (${firm(p.firm).name})` : '', el('br'), p.kind === 'offer' ? el('q', {}, p.quote ?? '') : el('span', { className: 'flag' }, p.kind === 'gap' ? 'Not in the offer.' : 'Not mentioned: free, or up to this.'), p.kind !== 'offer' ? ` Price from ${p.from}.` : '', p.kind === 'gap' && p.quote ? [' ', el('q', {}, p.quote)] : ''].flat()), el('td', {}, range(p.net))));
+  const c = cost(way), rows = way.parts.map((p) => el('tr', {}, el('td', {}, ...[p.what, p.firm ? ` (${firm(p.firm).name})` : '', el('br'), p.kind === 'offer' ? el('q', {}, p.quote ?? '') : el('span', { className: 'flag' }, p.kind === 'gap' ? 'Not in the offer.' : p.kind === 'allow' ? 'Not priced by anyone.' : 'Not mentioned: free, or up to this.'), p.kind !== 'offer' ? (p.kind === 'allow' ? ` This is ${p.from}.` : ` Price from ${p.from}.`) : '', p.kind === 'gap' && p.quote ? [' ', el('q', {}, p.quote)] : ''].flat()), el('td', {}, range(p.net))));
   why.replaceChildren(el('h3', { id: 'why-title', tabIndex: -1, autofocus: true }, title), el('p', {}, 'Every figure without tax, with the words it comes from.'), el('div', { className: 'scroll' }, el('table', {}, el('tbody', {}, rows, el('tr', {}, el('th', {}, 'Same scope, all in'), el('th', {}, range(c.total)))))), ...(way.open ?? []).map((o) => el('p', { className: 'flag' }, o)), el('p', {}, el('button', { className: 'plain', onclick: () => why.close() }, 'Close')));
   why.showModal(); why.scrollTop = 0;
 }
@@ -50,6 +52,33 @@ function drawWays() {
     el('ul', { className: 'key' }, [['var(--timber)', 'in the offer'], ['var(--timber-2)', 'missing, priced from the other offers'], ['repeating-linear-gradient(135deg,var(--timber-2) 0 3px,#e3eae1 3px 7px)', 'nobody has said']].map(([bg, s]) => { const i = el('i'); i.style.background = bg; return el('li', {}, i, s); })),
     house.trades.map((t) => { const r = rank(t), max = Math.max(...r.all.map((x) => x.total[1])); return el('article', { className: 'trade' }, el('header', {}, el('div', {}, el('h3', {}, t.name), el('p', {}, t.scope)), start[t.id] !== choice[t.id] ? el('button', { className: 'link', onclick: () => { choice = { ...choice, [t.id]: start[t.id] }; draw(); } }, 'Back to our pick') : ''), [...r.all].sort((a, b) => (!!a.way.blocked) - (!!b.way.blocked) || a.total[1] - b.total[1]).map((x) => wayRow(t, x.way, max))); })));
 }
+
+const store = { get: () => { try { return JSON.parse(localStorage.getItem('goal')) ?? {}; } catch { return {}; } }, set: (g) => { try { localStorage.setItem('goal', JSON.stringify(g)); } catch { /* the page works without it */ } } };
+let goal = { yes: [], no: [], ...store.get() };
+const hunt = el('section', { id: 'hunt' });
+const kind = { buy: 'Buy it elsewhere', ask: 'Ask', change: 'Change the house' };
+function setGoal(g, focus) { goal = { ...goal, ...g }; store.set(goal); drawHunt(); if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); }
+function drawHunt() {
+  const h = search(house, goal, start), k = 1 + house.vat / 100, top = planTotal(house, house.oneFirm.ways).gross[1], low = Math.min(h.possible[0], h.target) * 0.97, at = (n) => `${100 * (top - n) / (top - low)}%`;
+  const mark = (n, text, cls) => { const m = el('div', { className: `mark ${cls}` }, el('span', {}, text), el('b', {}, eur(n))); m.style.left = at(n); return m; };
+  const fill = (cls, a, b) => { const i = el('i', { className: cls }); i.style.left = at(a); i.style.width = `calc(${at(b)} - ${at(a)})`; return i; };
+  const box = el('input', { type: 'number', id: 'target', value: h.target, min: 100000, step: 5000, inputMode: 'numeric', onchange: (e) => { const n = Number(e.target.value); if (n > 0) setGoal({ target: n, satisfied: false }, 'target'); } });
+  const row = (m) => { const on = goal.yes.includes(m.id), off = goal.no.includes(m.id); const flip = (list, other) => { const has = goal[list].includes(m.id); setGoal({ [list]: has ? goal[list].filter((x) => x !== m.id) : [...goal[list], m.id], [other]: goal[other].filter((x) => x !== m.id), satisfied: false }, `${list}-${m.id}`); };
+    return el('div', { className: `find move${on ? ' on' : ''}${off ? ' out' : ''}` }, el('div', {}, el('div', { className: m.save ? 'num' : 'num none' }, m.save ? (m.save[0] > 0 ? range(m.save.map((n) => n * k)) : `up to ${eur(m.save[1] * k)}`) : 'No figure yet'), el('span', { className: 'fine' }, kind[m.group])), el('div', {}, el('h3', {}, m.title), el('p', {}, m.why), m.warn ? el('p', { className: 'flag' }, m.warn) : '', m.quote ? el('q', {}, m.quote) : '', el('p', { className: 'do' }, m.do)), el('div', { className: 'pick' }, el('button', { id: `yes-${m.id}`, className: 'plain', 'aria-pressed': String(on), onclick: () => flip('yes', 'no') }, on ? 'Counted in' : 'Count it in'), el('button', { id: `no-${m.id}`, className: 'link', 'aria-pressed': String(off), onclick: () => flip('no', 'yes') }, off ? 'Bring it back' : 'Not for me'))); };
+  const all = [...h.taken, ...h.left, ...search(house, {}, start).left.filter((m) => goal.no.includes(m.id))];
+  hunt.replaceChildren(el('div', { className: 'wrap' },
+    el('h2', {}, goal.satisfied ? 'You said this is enough.' : h.reached ? 'Target reached. Still looking.' : `${eur(h.gap)} still to find.`),
+    el('p', {}, goal.satisfied ? 'The agent stopped looking for a lower price. It keeps watching the firms and the dates.' : 'Cheaper than one firm is not the goal. Your figure is. The agent works on the next move every morning until you say it is enough.'),
+    el('div', { className: 'aim' }, el('label', { htmlFor: 'target' }, 'I want to pay, with tax, at most'), el('span', {}, '€'), box),
+    el('div', { className: 'road', role: 'img', 'aria-label': `One firm ${eur(top)}, plan now ${range(h.now)}, possible ${range(h.possible)}, target ${eur(h.target)}` }, el('div', { className: 'track' }, fill('gone', top, h.now[1]), fill('band', h.now[1], h.now[0]), fill('maybe', h.now[0], h.possible[0])), mark(top, 'One firm', 'a'), mark(h.now[1], 'Plan now, at worst', 'b'), mark(h.target, 'Your target', 'c')),
+    el('p', {}, h.possible[1] <= h.target ? 'With every move below, the target holds even in the worst case.' : h.possible[0] <= h.target ? 'With every move below, the target is reached only if the open points go well. That is why the trades with few bids go out to tender.' : `Even with every move below it ends at ${range(h.possible)}. The rest has to come from competition: tenders, and offers still on their way.`),
+    el('div', { className: 'finds' }, all.map(row)),
+    el('h3', { className: 'sub' }, 'Too few firms have bid'), el('p', {}, 'One bid is not a market price. Each list below has the same positions for everyone and no price, no name and no address. Post it on a platform for private owners, wait for the date, then hold one last round.'),
+    el('ul', { className: 'thin' }, h.thin.map((b) => el('li', {}, el('b', {}, b.trade.name), ` ${b.firms === 1 ? 'one full bid' : `${b.firms} bids`}, ${range(b.spend)} without tax `, (house.tenders ? { electric: ['electric', 'solar'], glass: ['gable'], services: ['services'] }[b.trade.id] ?? [] : []).map((id) => el('button', { className: 'link', onclick: () => openTender(id) }, `Open the list${id === 'solar' ? ' for solar' : ''}`))))),
+    el('p', {}, `Still on their way: ${h.waiting.join('; ')}.`),
+    el('p', {}, el('button', { className: 'plain', id: 'enough', onclick: () => setGoal({ satisfied: !goal.satisfied }, 'enough') }, goal.satisfied ? 'Start looking again' : 'I am satisfied, stop here'))));
+}
+function openTender(id) { const text = tender(house, id), said = el('span', { role: 'status' }); why.replaceChildren(el('h3', { id: 'why-title', tabIndex: -1, autofocus: true }, 'The list for the tender'), el('p', {}, 'In German, because the firms are. You post it yourself.'), el('pre', { lang: 'de', className: 'list' }, text), el('p', {}, el('button', { className: 'plain', onclick: async () => { try { await navigator.clipboard.writeText(text); said.textContent = ' Copied.'; } catch { said.textContent = ' Select the text and copy it.'; } } }, 'Copy'), ' ', el('button', { className: 'plain', onclick: () => why.close() }, 'Close'), said)); why.showModal(); why.scrollTop = 0; }
 function draw() { drawLead(); drawWays(); }
 
 const shown = el('div', { className: 'finds' });
@@ -79,5 +108,5 @@ function drawFirms(checks = {}) {
   firmsBody.replaceChildren(...Object.entries(house.firms).map(([id, f]) => el('tr', {}, el('td', {}, `${f.name}, ${f.country}`), el('td', {}, f.valid ?? 'not stated'), el('td', {}, f.prepay ? `${Math.round(f.prepay)}%` : 'not stated'), el('td', {}, checks[id]?.length ? checks[id].map((c) => el('div', { className: c.state === 'warn' ? 'flag' : '' }, `${c.what}: ${c.say} `, c.link ? el('a', { href: c.link, target: '_blank', rel: 'noreferrer' }, 'Open the register') : '')) : 'Starts when you choose this firm'))));
 }
 drawFirms();
-app.replaceChildren(lead, ways, small, post, inspect, watch); draw();
+drawHunt(); app.replaceChildren(lead, hunt, ways, small, post, inspect, watch); draw();
 fetch('morning.json').then((r) => r.json()).then((m) => { note = m.note.map((n) => el('p', {}, n.text)); document.querySelector('#morning')?.replaceChildren(...note); drawFirms(m.firms); }).catch(() => { note = [el('p', {}, 'The agent is not running here. The figures on this page are worked out in your browser.')]; document.querySelector('#morning')?.replaceChildren(...note); });

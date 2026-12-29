@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { house } from '../data/demo/house.mjs';
 import { bestChoice, bestQuestion, catches, compareToOneFirm, cost, planTotal, rank } from '../core/plan.mjs';
+import { bids, moves, search } from '../core/next.mjs';
+import { lastRound, tender } from '../core/tender.mjs';
 import { letters } from '../core/letters.mjs';
 import { num, numbersIn, verify } from '../core/read-offer.mjs';
 import { checkFirm } from '../agent/watch.mjs';
@@ -56,4 +58,24 @@ test('the server gives out only the demo', async () => {
   const { server } = await import('../agent/server.mjs'); await new Promise((r) => server.listen(0, r)); const b = `http://127.0.0.1:${server.address().port}`;
   for (const p of ['/data/private/house.mjs', '/state/last.json', '/.git/config', '/agent/server.mjs', '/web/../data/private/house.mjs', '/web/%2e%2e/package.json']) assert.equal((await fetch(b + p)).status, 404, p);
   assert.equal((await fetch(b + '/')).status, 200); assert.equal((await fetch(b + '/run', { method: 'POST' })).status, 403); server.close();
+});
+
+test('the moves are worth what the offers say', () => {
+  const m = Object.fromEntries(moves(house).map((x) => [x.id, x])), wall = 39529.73 / 180, skin = 90.92 + 6364.17 / 180;
+  near(m.inner.save[1], 71 * (12249.12 / 71 - (56.66 + 18.13 + 2 * 28.48)) + 24 * (4572.86 / 24 - (61.88 + 22.26 + 2 * 28.48 + 10.72)));
+  assert.ok(Math.abs(m.gutters.save[1] - (38 * (75.33 - 45.26) + 4 * (91.69 - 54.89) + 14 * (52.84 - 35.01) + 22.8 * (37.84 - 26.93) + 38 * (24.76 - 22.28))) < 0.5);
+  near(m.gable.save[1], 26034.30 + 6790.90 - (36 * (wall + skin) + 2 * 2902.60)); near(m.gable.save[1] - m.gable.save[0], 6790.90);
+  near(m.metre.save[1], 8 * (45 + 105 + 25) + 7 * (wall + skin) + (215 / 19) * (45340.43 / 213 + 80.45 + 19.62) + 8 * (32.6 + 35)); near(m.metre.save[1] - m.metre.save[0], 1400);
+  near(m.round.save[0], 5429.90 - 2023.30); near(m.sockets.save[1], 40 * 15680 / 140);
+  near(m['w-mix'].save[0], 63348.60 - 31464.20 - 8986.22 - 2100 - 6400); near(m['w-mix'].save[1], 63348.60 - 31464.20 - 8986.22 - 3200);
+});
+test('only the owner can end the search', () => {
+  const s = search(house); assert.ok(!s.reached && s.gap > 0 && s.keepGoing && s.next.id === 'w-mix'); assert.deepEqual(s.start, s.now);
+  const all = search(house, { yes: moves(house).map((x) => x.id) }); assert.equal(all.left.length, 0); assert.ok(all.keepGoing && all.thin.length > 0); near(all.now[0], s.possible[0]);
+  const easy = search(house, { target: 600_000 }); assert.ok(easy.reached && easy.keepGoing); assert.equal(search(house, { satisfied: true }).keepGoing, false);
+  const no = search(house, { no: ['gable'] }); near(no.possible[0] - s.possible[0], 14568.10 * 1.2); assert.equal(bids(house)[0].firms, 1);
+});
+test('a tender names nobody and bluffs nobody', () => {
+  for (const id of Object.keys(house.tenders)) assert.doesNotMatch(tender(house, id), /€|450|Didukh|@/);
+  assert.equal(lastRound(1), undefined); assert.match(lastRound(3), /3 Angebote/);
 });

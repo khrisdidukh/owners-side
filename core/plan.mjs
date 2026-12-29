@@ -5,7 +5,7 @@ const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
 
 export function cost(way) {
   const sum = (k) => way.parts.filter((x) => k.includes(x.kind)).reduce((s, x) => add(s, x.net), [0, 0]);
-  return { paper: sum(['offer']), missing: sum(['gap', 'silent']), total: sum(['offer', 'gap', 'silent']) };
+  return { paper: sum(['offer']), missing: sum(['gap', 'silent', 'allow']), total: sum(['offer', 'gap', 'silent', 'allow']) };
 }
 
 /** A way counts as safe to choose when nothing blocks it and nobody has left a part without any price. */
@@ -13,8 +13,9 @@ export const usable = (w) => !w.blocked && !(w.open ?? []).length;
 
 export function rank(trade) {
   const all = trade.ways.map((w) => ({ way: w, ...cost(w) }));
-  const ok = all.filter((x) => usable(x.way) && !x.way.offSpec);
-  const pool = ok.length ? ok : all.filter((x) => usable(x.way));
+  // A way that makes the house worse (needsYes) is offered, never picked for the owner.
+  const may = all.filter((x) => usable(x.way) && !x.way.needsYes), ok = may.filter((x) => !x.way.offSpec);
+  const pool = ok.length ? ok : may;
   // The careful choice: the lowest price if every open question goes against you. When two are within 3%,
   // take the one that leaves less unsaid: a price you can sign beats a price you can hope for.
   const low = Math.min(...pool.map((x) => x.total[1]));
