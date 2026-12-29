@@ -69,7 +69,9 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
     try {
       // A letter is filed again only when it says something new.
       for (const l of drafts) if (sent[l.firm] !== l.text && (await box.file('letters', `${house.firms[l.firm].name}, ${today}.txt`, l.text))) { sent[l.firm] = l.text; filed++; }
-      filed += await box.file('notes', `${today}.txt`, `${text}\n\nNothing was sent, signed or paid.\n`);
+// The day's note once; if something came in later that day, one more with the hour.
+      const body = `${text}\n\nNothing was sent, signed or paid.\n`;
+      if (sent.note !== body && ((await box.file('notes', `${today}.txt`, body)) || (await box.file('notes', `${today}, ${new Date().toISOString().slice(11, 16).replace(':', '.')} UTC.txt`, body)))) { sent.note = body; filed++; }
     } catch (e) { note.push({ kind: 'trouble', text: `Could not file in Box: ${e.message}.` }); }
   }
   const result = { today, note, filed, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, verdict: hunt.verdict, lowest: hunt.low.sure.gross, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: links.map((c) => c.provider), letters: drafts, offers: Object.values(read) };
