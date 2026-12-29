@@ -57,7 +57,7 @@ test('silence of the tax service is not a clean bill', async () => {
 test('the server gives out only the demo', async () => {
   const { server } = await import('../agent/server.mjs'); await new Promise((r) => server.listen(0, r)); const b = `http://127.0.0.1:${server.address().port}`;
   for (const p of ['/data/private/house.mjs', '/state/last.json', '/.git/config', '/agent/server.mjs', '/web/../data/private/house.mjs', '/web/%2e%2e/package.json']) assert.equal((await fetch(b + p)).status, 404, p);
-  assert.equal((await fetch(b + '/')).status, 200); assert.equal((await fetch(b + '/run', { method: 'POST' })).status, 403); server.close();
+  assert.equal((await fetch(b + '/')).status, 200); assert.equal((await fetch(b + '/run', { method: 'POST' })).status, 405); server.close();
 });
 
 test('the moves are worth what the offers say', () => {

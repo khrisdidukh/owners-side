@@ -1,38 +1,49 @@
 // On a Sprite every outside service is reached through Fly.io's connector gateway. This process never holds a key.
-const LIST = process.env.SPRITES_GATEWAY_LIST ?? 'https://api.sprites.dev/v1/gateway/list';
-let cache;
+import { execFile } from 'node:child_process';
+const LIST = process.env.SPRITES_GATEWAY_LIST ?? 'http://sprite.internal/v1/gateway/list';
+const api = async (url, init = {}, ms = 20_000) => {
+  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw Object.assign(new Error(`${new URL(url).pathname.split('/').slice(-2).join('/')} answered ${r.status}`), { status: r.status, body: await r.text().catch(() => '') });
+  return r;
+};
+const post = (url, body, ms) => api(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, ms).then((r) => r.json());
+
 export async function connectors() {
-  if (cache) return cache;
-  try {
-    const r = await fetch(LIST, { signal: AbortSignal.timeout(6000) });
-    if (!r.ok) return (cache = []);
-    const found = [];
-    (function walk(x) { if (!x || typeof x !== 'object') return; if (typeof x.gateway_base_url === 'string') found.push(x); for (const v of Object.values(x)) walk(v); })(await r.json());
-    return (cache = found);
-  } catch { return (cache = []); }
+  try { return ((await (await api(LIST, {}, 6000)).json()).connections ?? []).filter((c) => c.gateway_base_url); } catch { return []; }
 }
-export const connector = async (name) => (await connectors()).find((c) => c.gateway_base_url.includes(`/gateway/${name}/`));
+const text = (pdf) => new Promise((ok) => { const p = execFile('pdftotext', ['-layout', '-', '-'], { maxBuffer: 16e6 }, (e, out) => ok(e ? '' : out)); p.stdin.on('error', () => ok('')); p.stdin.end(pdf); });
 
-export async function ask(system, user) {
-  const c = await connector('openrouter');
-  if (!c) return undefined;
-  const base = c.gateway_base_url.replace(/\/$/, '');
-  const r = await fetch(`${base}/api/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(90_000),
-    body: JSON.stringify({ model: process.env.MODEL ?? 'openrouter/auto', temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
-  if (!r.ok) throw new Error(`The model answered ${r.status}`);
-  return JSON.parse((await r.json()).choices[0].message.content);
+/** The owner's filing cabinet in Box: offers come in, letters and notes go out. Nothing is ever deleted or shared. */
+export async function cabinet(list) {
+  const c = (list ?? (await connectors())).find((x) => x.provider === 'box'); if (!c) return undefined;
+  const base = c.gateway_base_url.replace(/\/$/, ''), url = `${base}/2.0`;
+  const inside = async (id) => { const all = []; for (let o = 0; ; o += 1000) { const r = await (await api(`${url}/folders/${id}/items?limit=1000&offset=${o}&fields=id,name,type`)).json(); all.push(...(r.entries ?? [])); if (all.length >= (r.total_count ?? 0) || !r.entries?.length) return all; } };
+  const folder = async (parent, name) => (await inside(parent)).find((x) => x.type === 'folder' && x.name === name)?.id ?? (await post(`${url}/folders`, { name, parent: { id: parent } })).id;
+  const home = await folder('0', 'Owner’s Side'), inbox = await folder(home, 'New offers'), out = await folder(home, 'Letters to read and send'), notes = await folder(home, 'Morning notes');
+  return {
+    /** Offers not read yet, with their text. */
+    async offers(known = {}) {
+      const got = [];
+      for (const f of (await inside(inbox)).filter((x) => x.type === 'file' && /\.(txt|md|eml|csv|pdf)$/i.test(x.name) && !known[`box-${x.id}`])) {
+        const r = await api(`${url}/files/${f.id}/content`, {}, 60_000), raw = Buffer.from(await r.arrayBuffer());
+        got.push({ id: `box-${f.id}`, file: f.id, name: f.name, text: /\.pdf$/i.test(f.name) ? await text(raw) : raw.toString('utf8') });
+      }
+      return got;
+    },
+    /** Box AI reads the file where it lies. Its answer is checked against the text afterwards. */
+    async ask(file, prompt) { return (await post(`${url}/ai/ask`, { mode: 'single_item_qa', prompt, items: [{ type: 'file', id: file }] }, 120_000)).answer; },
+    /** Writes a text file once. A file of that name that is there already belongs to the owner and stays as it is. */
+    async file(where, name, body) {
+      const id = { letters: out, notes }[where]; if ((await inside(id)).some((x) => x.name === name)) return false;
+      const form = new FormData(); form.append('attributes', JSON.stringify({ name, parent: { id } })); form.append('file', new Blob([body], { type: 'text/plain' }), name);
+      await api(`${base}/upload/files/content`, { method: 'POST', body: form }, 60_000); return true;
+    },
+  };
 }
 
-/** Offers dropped into one Box folder. Text files only; the folder id is the only setting. */
-export async function boxOffers(folder = process.env.BOX_FOLDER) {
-  const c = folder && (await connector('box'));
-  if (!c) return [];
-  const base = c.gateway_base_url.replace(/\/$/, '');
-  const list = await (await fetch(`${base}/2.0/folders/${encodeURIComponent(folder)}/items?limit=200`, { signal: AbortSignal.timeout(20_000) })).json();
-  const out = [];
-  for (const f of (list.entries ?? []).filter((e) => e.type === 'file' && /\.(txt|md|eml|csv)$/i.test(e.name))) {
-    const r = await fetch(`${base}/2.0/files/${f.id}/content`, { signal: AbortSignal.timeout(20_000) });
-    if (r.ok) out.push({ id: `box-${f.id}`, name: f.name, text: await r.text() });
-  }
-  return out;
+/** Another model, if the owner has linked one. */
+export async function ask(system, user, list) {
+  const c = (list ?? (await connectors())).find((x) => ['claude', 'anthropic'].includes(x.provider)); if (!c) return undefined;
+  const r = await api(`${c.gateway_base_url.replace(/\/$/, '')}/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: process.env.MODEL ?? 'claude-haiku-5-5', max_tokens: 8000, system, messages: [{ role: 'user', content: user }] }) }, 120_000);
+  return (await r.json()).content.filter((x) => x.type === 'text').map((x) => x.text).join('');
 }

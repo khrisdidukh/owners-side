@@ -48,14 +48,15 @@ It compares **ways to get a part**, not only firms:
 
 | | |
 |---|---|
-| Connectors | `openrouter` reads new offers, `box` is the folder they are dropped into. Found through `/v1/gateway/list`; no key ever reaches this process |
+| Connector | **Box** is the owner's filing cabinet. Offers go into *New offers*, Box AI reads them where they lie, and the agent files letters to read and send and one note a morning. It never deletes, shares or overwrites. Found through `sprite.internal/v1/gateway/list`; no key ever reaches this process |
 | Service | `agent/server.mjs`, no dependencies |
-| Alarm clock | A Sprite sleeps when nobody calls. [A GitHub Action](.github/workflows/morning.yml) wakes it once a day |
+| Alarm clock | The Sprite's own automation wakes it at 5:10 UTC, runs the morning and lets it sleep again |
 | Firms | EU tax numbers are asked at the Commission's VIES service. The Austrian insolvency register is free to look at, but its automatic feed needs a paid licence, so that look stays with the owner and the page links to it |
 
 ```bash
 npm test && npm start       # http://localhost:3000, no install, no key
-sprite-env services create web --cmd node --args agent/server.mjs --http-port 3000
+sprite-env services create web --cmd node --args agent/server.mjs --dir /home/sprite/app --http-port 3000
+sprite-env automation create morning --cron '10 5 * * *' --exec --after sleep_if_woken -- /bin/bash -lc 'cd ~/app && node agent/morning.mjs'
 ```
 
 ## Limits

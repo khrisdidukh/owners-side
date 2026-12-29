@@ -5,10 +5,11 @@ import { pathToFileURL } from 'node:url';
 import { bestChoice, bestQuestion, catches, compareToOneFirm, eur, range } from '../core/plan.mjs';
 import { search } from '../core/next.mjs';
 import { letters } from '../core/letters.mjs';
-import { PROMPT, verify } from '../core/read-offer.mjs';
-import { ask, boxOffers, connectors } from './connectors.mjs';
+import { parse, PROMPT, totals, verify } from '../core/read-offer.mjs';
+import { ask, cabinet, connectors } from './connectors.mjs';
 import { checkFirm } from './watch.mjs';
 
+const PLAIN = 'plain reading, totals only';
 const root = new URL('..', import.meta.url), state = new URL('state/', root);
 const json = async (u, d) => { try { return JSON.parse(await readFile(u, 'utf8')); } catch { return d; } };
 
@@ -21,12 +22,20 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   await mkdir(new URL('inbox/', state), { recursive: true });
   const house = await loadHouse(), before = await json(new URL('last.json', state), {}), read = await json(new URL('read.json', state), {}), goal = await json(new URL('goal.json', state), {});
   const local = await Promise.all((await readdir(new URL('inbox/', state))).filter((n) => /\.(txt|md|eml)$/i.test(n)).map(async (n) => ({ id: `file-${n}`, name: n, text: await readFile(new URL(`inbox/${encodeURIComponent(n)}`, state), 'utf8') })));
-  const found = [...local, ...(online ? await boxOffers().catch(() => []) : [])].filter((o) => !read[o.id]);
+  const links = online ? await connectors() : [], trouble = [];
+  const box = links.length ? await cabinet(links).catch((e) => void trouble.push(`Box: ${e.message}`)) : undefined;
+  // What was only read plainly is tried again: a model may be there by now.
+  const known = Object.fromEntries(Object.entries(read).filter(([, x]) => x.by !== PLAIN));
+  const found = [...local, ...(box ? await box.offers(known).catch((e) => (trouble.push(`Box: ${e.message}`), [])) : [])].filter((o) => !known[o.id]), waiting = [];
   for (const o of found) {
-    let answer; try { answer = online ? await ask(PROMPT, o.text.slice(0, 60_000)) : undefined; } catch (e) { answer = undefined; }
-    if (answer) read[o.id] = { name: o.name, on: today, ...verify(o.text, answer.lines), basis: answer.basis ?? 'unknown' };
+    if (!o.text.trim()) { waiting.push(o.name); continue; }
+    let answer, by;
+    if (box && o.file) { try { answer = parse(await box.ask(o.file, PROMPT)); by = 'Box AI'; } catch (e) { trouble.push(`Box AI: ${e.message}`); } }
+    if (!answer) { try { answer = parse(await ask(PROMPT, o.text.slice(0, 60_000), links)); by = 'Claude'; } catch (e) { trouble.push(`Claude: ${e.message}`); } }
+    // No model, or a broken answer: still say what the offer itself calls a total.
+    const lines = answer?.lines ?? totals(o.text);
+    read[o.id] = { name: o.name, on: today, by: answer ? by : PLAIN, ...verify(o.text, lines), basis: answer?.basis ?? 'unknown' };
   }
-  const waiting = found.filter((o) => !read[o.id]).map((o) => o.name);
 
   const choice = bestChoice(house), r = compareToOneFirm(house, choice), seen = catches(house, today), questions = bestQuestion(house);
   const firms = {};
@@ -47,10 +56,20 @@ export async function morning({ today = new Date().toISOString().slice(0, 10), o
   const soon = seen.filter((c) => c.type === 'expiry' && r.mix.contracts.includes(c.firm)).sort((a, b) => a.data.date.localeCompare(b.data.date))[0];
   if (soon) note.push({ kind: 'date', text: `${soon.title}. ${soon.do}` });
   if (questions[0]) note.push({ kind: 'ask', text: `The letter worth most today goes to ${house.firms[questions[0].firm].name}: ${questions[0].items.length} open points, up to ${eur(questions[0].worth)} between a good and a bad answer.` });
-  for (const x of Object.values(read).filter((x) => x.on === today)) note.push({ kind: 'offer', text: `Read “${x.name}”: ${x.kept.length} lines kept${x.dropped.length ? `, ${x.dropped.length} thrown out because they are not in the text` : ''}. Look at them before they count.` });
-  if (waiting.length) note.push({ kind: 'offer', text: `Waiting to be read: ${waiting.join(', ')}. No model is connected.` });
+  for (const x of Object.values(read).filter((x) => x.on === today)) note.push({ kind: 'offer', text: `Read “${x.name}”: ${x.kept.length} lines kept (${x.by})${x.dropped.length ? `, ${x.dropped.length} thrown out because they are not in the text` : ''}. Look at them before they count.` });
+  if (waiting.length) note.push({ kind: 'offer', text: `No text could be found in ${waiting.join(', ')}. It may be a scan.` });
 
-  const result = { today, note, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, verdict: hunt.verdict, lowest: hunt.low.sure.gross, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: online ? (await connectors()).map((c) => c.gateway_base_url.split('/gateway/')[1]?.split('/')[0]) : [], letters: letters(house, seen, questions), offers: Object.values(read) };
+  for (const t of new Set(trouble)) note.push({ kind: 'trouble', text: `Did not work today: ${t}.` });
+
+  const drafts = letters(house, seen, questions), text = note.map((n) => `- ${n.text}`).join('\n');
+  let filed = 0;
+  if (box) {
+    try {
+      for (const l of drafts) filed += await box.file('letters', `${house.firms[l.firm].name}, ${today}.txt`, l.text);
+      filed += await box.file('notes', `${today}.txt`, `${text}\n\nNothing was sent, signed or paid.\n`);
+    } catch (e) { note.push({ kind: 'trouble', text: `Could not file in Box: ${e.message}.` }); }
+  }
+  const result = { today, note, filed, goal: { target: hunt.target, now: hunt.now, gap: hunt.gap, verdict: hunt.verdict, lowest: hunt.low.sure.gross, left: hunt.left.length }, fresh: fresh.map((c) => c.title), firms, connectors: links.map((c) => c.provider), letters: drafts, offers: Object.values(read) };
   await writeFile(new URL('read.json', state), JSON.stringify(read, null, 1));
   await writeFile(new URL('last.json', state), JSON.stringify({ ...result, titles: seen.map((c) => c.title) }, null, 1));
   return result;
