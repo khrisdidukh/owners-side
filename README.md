@@ -4,6 +4,8 @@
 
 On a large site the owner has a representative who bargains, checks and inspects. A private person has a folder of PDFs that cannot be compared. This agent takes that job. It lives on a Fly.io Sprite, wakes every morning and leaves one short note.
 
+**Try it: https://owners-side-carra.sprites.app**
+
 It was built on fourteen real offers for one real timber house in Lower Austria, December 2026. Names, contacts and the address are removed; prices and wording are the firms' own.
 
 | | with tax |
@@ -61,6 +63,6 @@ sprite-env automation create morning --cron '10 5 * * *' --exec --after sleep_if
 
 ## Limits
 
-The house costs more in the owner's time: five contracts instead of one, and somebody has to coordinate them. Most offers are estimates. The connectors and VIES are written from the documentation and **not yet run on a live Sprite**. Firms' tax numbers are left out of the demo. Nothing here replaces a structural engineer or a lawyer.
+The house costs more in the owner's time: five contracts instead of one, and somebody has to coordinate them. Most offers are estimates. The service and the alarm clock run on a live Sprite. The Box calls are **so far tested only against a stand-in** ([`test/box.test.mjs`](test/box.test.mjs)). Firms' tax numbers are left out of the demo, so VIES is not asked there. Nothing here replaces a structural engineer or a lawyer.
 
 By Khrystyna Didukh, founder of Veridom. Built with Claude. MIT licence. Fonts: Bricolage Grotesque and Atkinson Hyperlegible (OFL).
